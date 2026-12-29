@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>통합 생산 데이터 취합기</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div>
+        <h1 class="text-base sm:text-lg font-bold tracking-tight">통합 생산 데이터 취합기</h1>
+        <p id="headerSubtitle" class="text-xs text-slate-400">일일 취합 및 생산일보(MMDD) 자동 전개</p>
+      </div>
+      <div class="bg-slate-800/90 p-1 rounded-xl border border-slate-700/80 grid grid-cols-3 gap-1">
+        <button id="tabBtnSite" type="button" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-blue-600 text-white">
+          현장별 일일 생산 데이터 취합기
+        </button>
+        <button id="tabBtnReport" type="button" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white">
+          가로/세로/길이 취합
+        </button>
+        <button id="tabBtnPrint" type="button" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white">
+          도면 출력용 부재명 재가공
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- 탭 1: 동적 현장별 일일 취합 -->
+    <div id="panelSiteMode" class="space-y-6">
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-bold text-slate-800">1. 엑셀 파일 동시 업로드 &amp; 현장별 입력 방식</h2>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnSaveConfigLocal" type="button" class="text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-1.5 rounded-lg">
+              설정 저장
+            </button>
+            <button id="btnExportConfiguredHtml" type="button" class="text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg">
+              코드 반영 HTML 저장
+            </button>
+            <button id="btnSiteResetAll" type="button" class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-lg">
+              입력 초기화
+            </button>
+          </div>
+        </div>
+
+        <!-- 프로젝트 목록관리 (항상 노출) -->
+        <div id="siteManagerPanel" class="bg-indigo-50/60 border border-indigo-200 rounded-xl p-4 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-indigo-950">프로젝트 목록관리</h3>
+              <p class="text-xs text-indigo-800">현장 추가·삭제·순서 변경 및 규칙1(슬리브O), 규칙2(주근·대근), 규칙3(전기) 설정</p>
+            </div>
+            <button id="btnAddSite" type="button" class="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg">
+              + 새 현장 추가
+            </button>
+          </div>
+
+          <div class="overflow-x-auto bg-white border border-indigo-200 rounded-lg">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                <tr>
+                  <th class="p-2 w-16 text-center">순서</th>
+                  <th class="p-2">현장명</th>
+                  <th class="p-2">파일명 키워드</th>
+                  <th class="p-2">기본 시트명</th>
+                  <th class="p-2 text-center">규칙1<br/>슬리브O</th>
+                  <th class="p-2 text-center">규칙2<br/>주근·대근</th>
+                  <th class="p-2 text-center">규칙3<br/>전기</th>
+                  <th class="p-2">정렬 방식</th>
+                  <th class="p-2 text-center">홀짝/오름</th>
+                  <th class="p-2 text-center">도면출력</th>
+                  <th class="p-2 w-12 text-center">삭제</th>
+                </tr>
+              </thead>
+              <tbody id="siteManagerTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+
+          <!-- 추가설정: 좌측 Sheet 드롭다운 / 우측 UHD·HD 설정(절반 폭) -->
+          <div class="space-y-2">
+            <h4 class="text-xs sm:text-sm font-bold text-slate-900">추가설정</h4>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+              <!-- 좌측: 프로젝트 파일 Sheet 드롭다운 -->
+              <div class="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <h5 class="text-xs sm:text-sm font-bold text-slate-800">프로젝트별 시트 선택</h5>
+                    <p class="text-[11px] text-slate-500">연결된 엑셀 파일의 시트 목록에서 바로 선택합니다.</p>
+                  </div>
+                </div>
+                <div id="siteSheetDropdownsContainer" class="space-y-2.5"></div>
+              </div>
+
+              <!-- 우측: UHD / HD 설정 (가로 절반) -->
+              <div class="bg-white border border-amber-200 rounded-xl p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h5 class="text-xs sm:text-sm font-bold text-amber-950">UHD / HD 판정 설정</h5>
+                    <p class="text-[11px] text-amber-800">도면시작번호별 출력 문구를 지정합니다. (긴 번호 우선)</p>
+                  </div>
+                  <button id="btnAddRebarRule" type="button" class="text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-lg">
+                    + 규칙 추가
+                  </button>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-xs border border-slate-200">
+                    <thead class="bg-amber-50 text-amber-950">
+                      <tr>
+                        <th class="p-2 border w-28">시작번호</th>
+                        <th class="p-2 border">출력 문구 (UHD/HD)</th>
+                        <th class="p-2 border w-12 text-center">삭제</th>
+                      </tr>
+                    </thead>
+                    <tbody id="rebarRulesTableBody" class="divide-y divide-slate-100"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <input type="file" id="siteMultiFiles" accept=".xlsx,.xls" multiple class="hidden" />
+        <div id="siteDropzone" class="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50/70 rounded-xl p-6 text-center cursor-pointer transition">
+          <p id="dropzoneTitle" class="text-sm font-bold text-slate-700">현장 엑셀 파일(.xlsx, .xls)을 클릭하여 선택하거나 여기로 드래그하세요</p>
+          <p id="dropzoneDesc" class="text-xs text-slate-500 mt-1"></p>
+        </div>
+
+        <div id="siteLoadedFilesList" class="flex flex-wrap gap-2"></div>
+        <div id="siteCardsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </section>
+
+      <!-- 2. 추출 기간 및 현장별 규칙 설정 (단순화 + 단일 팝업 달력) -->
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <h2 class="text-base font-bold text-slate-800">2. 추출 기간 및 현장별 규칙 설정</h2>
+          <button id="btnSiteResetRules" type="button" class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-lg">
+            초기 기본값 복원
+          </button>
+        </div>
+
+        <div class="relative flex flex-wrap items-center gap-3 bg-blue-50/70 border border-blue-200 rounded-xl p-4">
+          <div class="flex-1 min-w-[260px]">
+            <label for="btnOpenRangeCalendar" class="block text-xs font-bold text-blue-950 mb-1">추출 기간 (시작일 ~ 종료일)</label>
+            <button id="btnOpenRangeCalendar" type="button" class="w-full sm:w-auto min-w-[280px] px-4 py-2.5 text-sm font-semibold bg-white border border-blue-300 rounded-lg text-left flex items-center justify-between gap-3 hover:border-blue-500">
+              <span id="siteRangeLabel">날짜 범위를 선택하세요</span>
+              <span class="text-blue-600 text-xs font-bold">달력 열기</span>
+            </button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnSiteRun" type="button" class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm px-5 py-2.5 rounded-lg">기간 데이터 추출</button>
+            <button id="btnSiteCopy" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm px-5 py-2.5 rounded-lg">결과 복사하기</button>
+          </div>
+
+          <!-- 단일 달력 팝오버 -->
+          <div id="rangeCalendarPopover" class="hidden absolute left-4 top-full mt-2 z-40 w-80 bg-white border border-slate-300 rounded-xl shadow-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <button id="btnCalPrevMonth" type="button" class="px-2.5 py-1 text-xs font-bold bg-slate-100 hover:bg-slate-200 rounded-lg">◀</button>
+              <div id="calMonthTitle" class="text-sm font-bold text-slate-800"></div>
+              <button id="btnCalNextMonth" type="button" class="px-2.5 py-1 text-xs font-bold bg-slate-100 hover:bg-slate-200 rounded-lg">▶</button>
+            </div>
+            <div class="grid grid-cols-7 text-center text-[11px] font-bold text-slate-500">
+              <div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div>
+            </div>
+            <div id="calDaysGrid" class="grid grid-cols-7 gap-1 text-center text-xs"></div>
+            <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+              <span id="calSelectionHint" class="text-slate-500">시작일 선택 후 종료일을 누르세요.</span>
+              <div class="flex gap-1.5">
+                <button id="btnCalClear" type="button" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg font-semibold">초기화</button>
+                <button id="btnCalConfirmSingle" type="button" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold">확인</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-4">
+        <div id="siteKpiContainer" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5"></div>
+        <textarea id="siteResultOutput" rows="18" readonly class="w-full p-4 font-mono text-sm bg-slate-50 border border-slate-300 rounded-xl"></textarea>
+      </section>
+    </div>
+
+    <!-- 탭 2: 생산일보 MMDD 취합 -->
+    <div id="panelReportMode" class="space-y-6 hidden">
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 sm:p-6">
+        <div class="flex flex-col lg:flex-row lg:items-start gap-6">
+          <div class="flex-1">
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="text-base font-bold text-slate-800">1. 생산일보 엑셀 파일 업로드 (.xlsx / .xls)</h2>
+              <button id="btnClearFiles" type="button" class="text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 px-3 py-1 rounded-lg hidden">파일 전체 삭제</button>
+            </div>
+            <input id="fileInput" type="file" accept=".xlsx,.xls" multiple class="hidden" />
+            <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50/70 rounded-xl p-6 text-center cursor-pointer transition">
+              <p class="text-sm font-bold text-slate-700">클릭하거나 엑셀 파일을 여기로 드래그하세요</p>
+              <p class="text-xs text-slate-500 mt-1">4자리 숫자(MMDD) 시트만 자동 인식</p>
+            </div>
+            <div id="uploadedFilesArea" class="mt-4 hidden space-y-3">
+              <div id="fileChipsContainer" class="flex flex-wrap gap-2"></div>
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div class="text-xs font-semibold text-slate-600 mb-1.5 flex justify-between">
+                  <span>인식된 시트 (MMDD)</span>
+                  <span id="sheetCountBadge" class="text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full">0개</span>
+                </div>
+                <div id="detectedSheetsContainer" class="flex flex-wrap gap-1.5"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="w-full lg:w-80 bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-3">
+            <h3 class="text-sm font-bold text-slate-800">취합 날짜 범위 (MMDD)</h3>
+            <div>
+              <div class="flex justify-between mb-1"><label class="text-xs font-semibold">시작 날짜</label><input id="startDatePicker" type="date" class="text-xs bg-white border border-slate-300 rounded px-1.5 py-0.5" /></div>
+              <input id="startDateInput" type="text" maxlength="4" placeholder="예: 1201" class="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg text-center" />
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><label class="text-xs font-semibold">끝 날짜</label><input id="endDatePicker" type="date" class="text-xs bg-white border border-slate-300 rounded px-1.5 py-0.5" /></div>
+              <input id="endDateInput" type="text" maxlength="4" placeholder="예: 1231" class="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg text-center" />
+            </div>
+            <div class="pt-2 border-t border-slate-200 flex justify-between text-xs">
+              <span class="text-slate-500">연말연시 지원</span>
+              <button id="btnSelectAllDates" type="button" class="text-blue-600 font-semibold underline">전체 기간</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-4">
+        <div class="flex justify-between items-center">
+          <h2 class="text-base font-bold text-slate-800">2. 규칙 설정</h2>
+          <button id="btnResetDefaults" type="button" class="text-xs font-semibold bg-slate-100 border border-slate-300 px-3 py-1.5 rounded-lg">규칙 초기화</button>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-6 gap-3 text-sm">
+          <div><label class="block text-xs font-semibold mb-1">시작 행</label><input id="startRowInput" type="number" value="32" class="w-full px-2 py-1.5 font-mono border rounded-lg text-center" /></div>
+          <div><label class="block text-xs font-semibold mb-1">부재명</label><input id="colMemberInput" type="text" value="B" class="w-full px-2 py-1.5 font-mono border rounded-lg text-center" /></div>
+          <div><label class="block text-xs font-semibold mb-1">금일 '매'</label><input id="colQtyInput" type="text" value="J" class="w-full px-2 py-1.5 font-mono border rounded-lg text-center" /></div>
+          <div><label class="block text-xs font-semibold mb-1">가로</label><input id="colWidthInput" type="text" value="V" class="w-full px-2 py-1.5 font-mono border rounded-lg text-center" /></div>
+          <div><label class="block text-xs font-semibold mb-1">세로</label><input id="colHeightInput" type="text" value="W" class="w-full px-2 py-1.5 font-mono border rounded-lg text-center" /></div>
+          <div><label class="block text-xs font-semibold mb-1">길이</label><input id="colLengthInput" type="text" value="X" class="w-full px-2 py-1.5 font-mono border rounded-lg text-center" /></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-4 text-xs">
+          <label class="flex items-center gap-1.5 font-semibold"><input id="repeatByQtyCheckbox" type="checkbox" checked /> '매' 수량만큼 행 반복</label>
+          <label class="flex items-center gap-1.5 font-semibold"><input id="enableRemarkRule" type="checkbox" checked /> 비고(전기) 판별</label>
+          <span><input id="remarkCharIndexInput" type="number" value="11" class="w-12 px-1 py-0.5 font-mono border rounded text-center" />번째 ≠ <input id="remarkNormalCharInput" type="text" value="0" class="w-10 px-1 py-0.5 font-mono border rounded text-center" /> → <input id="remarkTrueTextInput" type="text" value="전기" class="w-12 px-1 py-0.5 border rounded text-center" /> / <input id="remarkFalseTextInput" type="text" value="-" class="w-10 px-1 py-0.5 border rounded text-center" /></span>
+          <select id="sortOrderSelect" class="px-2 py-1 border rounded">
+            <option value="date_asc_member_asc">날짜↑ → 부재명↑</option>
+            <option value="date_asc_sheet_order">날짜↑ → 원본순</option>
+            <option value="date_desc_member_asc" selected>날짜↓ → 부재명↑</option>
+            <option value="member_asc_date_asc">부재명↑ → 날짜↑</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <button id="btnAddMappingRow" type="button" class="bg-blue-600 text-white px-2.5 py-1 rounded">+ 규칙 추가</button>
+          <span>기본 UHD: <input id="defaultUhdInput" type="text" value="-" class="w-12 px-1 py-0.5 border rounded text-center font-mono" /></span>
+          <span>기본 HD: <input id="defaultHdInput" type="text" value="-" class="w-12 px-1 py-0.5 border rounded text-center font-mono" /></span>
+        </div>
+        <table class="w-full text-xs border border-slate-200">
+          <thead class="bg-slate-100"><tr><th class="p-2">앞자리</th><th class="p-2">UHD</th><th class="p-2">HD</th><th class="p-2 w-10">삭제</th></tr></thead>
+          <tbody id="mappingTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </section>
+
+      <section class="space-y-4">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-white border rounded-xl p-4"><div class="text-xs text-slate-500">처리된 시트</div><div id="kpiSheets" class="text-2xl font-bold">0</div></div>
+          <div class="bg-blue-50 border border-blue-200 rounded-xl p-4"><div class="text-xs text-blue-700">총 출력 행수</div><div id="kpiTotalRows" class="text-2xl font-bold text-blue-700">0</div></div>
+          <div class="bg-white border rounded-xl p-4"><div class="text-xs text-slate-500">전기 부재</div><div id="kpiElectricCount" class="text-2xl font-bold text-amber-600">0</div></div>
+          <div class="bg-white border rounded-xl p-4"><div class="text-xs text-slate-500">고유 부재</div><div id="kpiUniqueMembers" class="text-2xl font-bold">0</div></div>
+        </div>
+        <div class="bg-white border rounded-xl overflow-hidden">
+          <div class="p-4 border-b flex flex-wrap justify-between items-center gap-2 bg-slate-50">
+            <span id="resultSubtitle" class="text-xs text-slate-600">엑셀 파일을 업로드하면 결과가 표시됩니다.</span>
+            <div class="flex gap-2">
+              <input id="searchFilterInput" type="text" placeholder="검색..." class="px-3 py-1.5 text-xs border rounded-lg" />
+              <button id="btnDownloadExcel" type="button" disabled class="bg-emerald-600 disabled:bg-slate-300 text-white text-xs font-bold px-4 py-2 rounded-lg">엑셀 다운로드 (.xlsx)</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-[460px]">
+            <table class="w-full text-xs border-collapse">
+              <thead class="bg-slate-100 sticky top-0">
+                <tr><th class="p-2 border">No.</th><th class="p-2 border">날짜</th><th class="p-2 border">부재명</th><th class="p-2 border">UHD</th><th class="p-2 border">HD</th><th class="p-2 border">가로</th><th class="p-2 border">세로</th><th class="p-2 border">길이</th><th class="p-2 border">비고</th></tr>
+              </thead>
+              <tbody id="resultTableBody" class="divide-y"><tr><td colspan="9" class="p-10 text-center text-slate-400">업로드된 파일이 없습니다.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 탭 3: 도면 출력용 부재명 재가공 -->
+    <div id="panelPrintMode" class="space-y-6 hidden">
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-800">1. 기간 추출 데이터 가져오기</h2>
+            <p class="text-xs text-slate-500 mt-1">1번 탭에서 기간 추출한 데이터가 자동으로 연결됩니다. 필요하면 아래 버튼으로 다시 불러올 수 있습니다.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnPrintLoadSite" type="button" class="text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-3 py-1.5 rounded-lg">1번 탭 결과 불러오기</button>
+            <button id="btnPrintClear" type="button" class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-lg">입력 초기화</button>
+          </div>
+        </div>
+        <textarea id="printRawInput" rows="16" class="w-full p-4 font-mono text-sm bg-slate-50 border border-slate-300 rounded-xl"></textarea>
+        <div class="flex flex-wrap gap-2 items-center">
+          <button id="btnPrintProcess" type="button" class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm px-5 py-2.5 rounded-lg">도면 출력용 재가공</button>
+          <button id="btnPrintCopy" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm px-5 py-2.5 rounded-lg">결과 복사</button>
+          <span id="printStatus" class="text-xs text-slate-500"></span>
+        </div>
+      </section>
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-3">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h2 class="text-base font-bold text-slate-800">2. 최종 출력 목록</h2>
+          <span id="printSummary" class="text-xs text-slate-500">아직 처리된 데이터가 없습니다.</span>
+        </div>
+        <textarea id="printResultOutput" rows="22" readonly class="w-full p-4 font-mono text-sm bg-slate-50 border border-slate-300 rounded-xl"></textarea>
+      </section>
+    </div>
+
+  </main>
+
+  <script id="appConfigData" type="application/json">
+{
+  "sites": [
+    {
+      "id": "gimhae",
+      "name": "김해",
+      "keywords": "김해",
+      "sheet": "김해지내역 생산계획",
+      "ruleSleeve": true,
+      "ruleRebar": false,
+      "ruleElectric": false,
+      "sortMode": "asc",
+      "oddEvenPrefix": "",
+      "ascPrefix": "",
+      "includeInPrint": true
+    },
+    {
+      "id": "noryangjin",
+      "name": "노량진",
+      "keywords": "노량진",
+      "sheet": "기둥_변경(11.09 기준)",
+      "ruleSleeve": true,
+      "ruleRebar": false,
+      "ruleElectric": false,
+      "sortMode": "asc",
+      "oddEvenPrefix": "",
+      "ascPrefix": "",
+      "includeInPrint": true
+    },
+    {
+      "id": "bucheon",
+      "name": "부천",
+      "keywords": "부천, 소사",
+      "sheet": "삼성 수정",
+      "ruleSleeve": true,
+      "ruleRebar": false,
+      "ruleElectric": false,
+      "sortMode": "odd_even",
+      "oddEvenPrefix": "52",
+      "ascPrefix": "53",
+      "includeInPrint": true
+    },
+    {
+      "id": "guri",
+      "name": "구리",
+      "keywords": "구리, 수택",
+      "sheet": "삼성 수정",
+      "ruleSleeve": true,
+      "ruleRebar": false,
+      "ruleElectric": false,
+      "sortMode": "odd_even",
+      "oddEvenPrefix": "12",
+      "ascPrefix": "13",
+      "includeInPrint": true
+    },
+    {
+      "id": "daejeon",
+      "name": "대전",
+      "keywords": "대전, 학하",
+      "sheet": "대전학하 지하주차장",
+      "ruleSleeve": false,
+      "ruleRebar": true,
+      "ruleElectric": true,
+      "sortMode": "asc",
+      "oddEvenPrefix": "",
+      "ascPrefix": "",
+      "includeInPrint": false
+    }
+  ],
+  "rules": {
+    "sleevePrefixes": "13, 53",
+    "rebarRules": [
+      { "prefix": "13", "label": "UHD25 / HD10" },
+      { "prefix": "06", "label": "UHD16 / HD13" },
+      { "prefix": "12", "label": "UHD16 / HD13" },
+      { "prefix": "2", "label": "UHD16 / HD13" }
+    ],
+    "djElec": true,
+    "onlyLightBlue": true,
+    "lightBlueTol": 55
+  }
+}
+  </script>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const STORAGE_KEY = 'prod_aggregator_dynamic_config_v3';
+      const clone = (obj) => JSON.parse(JSON.stringify(obj));
+
+      const normalizeConfig = (raw) => {
+        const base = raw && typeof raw === 'object' ? clone(raw) : {};
+        base.sites = Array.isArray(base.sites) ? base.sites.map((s) => ({
+          id: s.id || ('site_' + Math.random().toString(36).slice(2, 8)),
+          name: s.name || '',
+          keywords: s.keywords || s.name || '',
+          sheet: s.sheet || '',
+          ruleSleeve: s.ruleSleeve !== undefined ? !!s.ruleSleeve : s.ruleType === 'sleeve',
+          ruleRebar: s.ruleRebar !== undefined ? !!s.ruleRebar : s.ruleType === 'spec',
+          ruleElectric: s.ruleElectric !== undefined ? !!s.ruleElectric : s.ruleType === 'spec',
+          sortMode: s.sortMode || 'asc',
+          oddEvenPrefix: s.oddEvenPrefix || '',
+          ascPrefix: s.ascPrefix || '',
+          includeInPrint: s.includeInPrint !== false
+        })) : [];
+        base.rules = base.rules || {};
+        base.rules.sleevePrefixes = base.rules.sleevePrefixes ?? '13, 53';
+        base.rules.rebarRules = Array.isArray(base.rules.rebarRules) ? base.rules.rebarRules : [];
+        base.rules.djElec = base.rules.djElec !== false;
+        base.rules.onlyLightBlue = base.rules.onlyLightBlue !== false;
+        base.rules.lightBlueTol = Number(base.rules.lightBlueTol) || 55;
+        return base;
+      };
+
+      const readEmbeddedConfig = () => {
+        try { return normalizeConfig(JSON.parse(document.getElementById('appConfigData').textContent)); }
+        catch { return normalizeConfig({}); }
+      };
+
+      const embeddedDefault = readEmbeddedConfig();
+      let config = (() => {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) return normalizeConfig(JSON.parse(saved));
+        } catch {}
+        return clone(embeddedDefault);
+      })();
+
+      const showToast = (msg, type = 'info') => {
+        const colors = { info: 'bg-slate-800 text-white', success: 'bg-emerald-700 text-white', warning: 'bg-amber-600 text-white', error: 'bg-rose-700 text-white' };
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium ${colors[type] || colors.info}`;
+        el.textContent = msg;
+        document.getElementById('toastContainer').appendChild(el);
+        setTimeout(() => el.remove(), 3000);
+      };
+
+      const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const parseCsv = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+
+      // 탭 전환
+      const tabBtnSite = document.getElementById('tabBtnSite');
+      const tabBtnReport = document.getElementById('tabBtnReport');
+      const tabBtnPrint = document.getElementById('tabBtnPrint');
+      const panelSiteMode = document.getElementById('panelSiteMode');
+      const panelReportMode = document.getElementById('panelReportMode');
+      const panelPrintMode = document.getElementById('panelPrintMode');
+      const setTab = (tab) => {
+        panelSiteMode.classList.toggle('hidden', tab !== 'site');
+        panelReportMode.classList.toggle('hidden', tab !== 'report');
+        panelPrintMode.classList.toggle('hidden', tab !== 'print');
+        [tabBtnSite, tabBtnReport, tabBtnPrint].forEach((btn, i) => {
+          const active = ['site', 'report', 'print'][i] === tab;
+          btn.className = active ? 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-blue-600 text-white' : 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white';
+        });
+      };
+      tabBtnSite.addEventListener('click', () => setTab('site'));
+      tabBtnReport.addEventListener('click', () => setTab('report'));
+      tabBtnPrint.addEventListener('click', () => setTab('print'));
+
+      // 드롭존
+      window.addEventListener('dragover', (e) => e.preventDefault());
+      window.addEventListener('drop', (e) => e.preventDefault());
+      const bindDrop = (zone, input, handler) => {
+        zone.addEventListener('click', () => input.click());
+        zone.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); zone.classList.add('border-blue-500', 'bg-blue-50'); });
+        zone.addEventListener('dragleave', (e) => { e.preventDefault(); e.stopPropagation(); zone.classList.remove('border-blue-500', 'bg-blue-50'); });
+        zone.addEventListener('drop', (e) => {
+          e.preventDefault(); e.stopPropagation();
+          zone.classList.remove('border-blue-500', 'bg-blue-50');
+          if (e.dataTransfer?.files?.length) handler(e.dataTransfer.files);
+        });
+        input.addEventListener('change', (e) => {
+          if (e.target.files?.length) handler(e.target.files);
+          e.target.value = '';
+        });
+      };
+
+      const siteState = { files: [], sheetNamesByFileId: {}, rawCache: null, selections: {}, texts: {}, modes: {} };
+      let lastSheetEdit = { siteId: null, value: '', at: 0 };
+
+      document.addEventListener('input', (e) => {
+        const t = e.target;
+        if (t?.matches?.('#siteManagerTableBody input[data-field="sheet"]')) {
+          const idx = Number(t.dataset.idx);
+          const site = config.sites[idx];
+          if (site) lastSheetEdit = { siteId: site.id, value: t.value, at: Date.now() };
+        }
+      });
+
+      function syncSitesFromInputs() {
+        config.sites.forEach((s, idx) => {
+          const tableSheetEl = document.querySelector(`#siteManagerTableBody input[data-idx="${idx}"][data-field="sheet"]`);
+          const dropSheetEl = document.getElementById(`sheet-dropdown-${s.id}`);
+          if (lastSheetEdit.siteId === s.id && (Date.now() - lastSheetEdit.at) < 60000) {
+            s.sheet = lastSheetEdit.value.trim();
+          } else if (tableSheetEl) {
+            s.sheet = tableSheetEl.value.trim();
+          } else if (dropSheetEl && dropSheetEl.value) {
+            s.sheet = dropSheetEl.value.trim();
+          }
+        });
+      }
+
+      function saveConfigLocal() {
+        syncSitesFromInputs();
+        const payload = JSON.stringify(config);
+        let ok = true;
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.setItem(STORAGE_KEY, payload);
+        } catch { ok = false; }
+        lastSheetEdit = { siteId: null, value: '', at: 0 };
+        renderSiteDynamicUI();
+        recomputeSite();
+        const preview = config.sites.slice(0, 3).map((s) => `${s.name}:${s.sheet}`).join(', ');
+        showToast(ok ? `저장됨 (${preview})` : '자동 저장이 제한되었습니다. [코드 반영 HTML 저장]을 사용해 주세요.', ok ? 'success' : 'warning');
+      }
+
+      function exportConfiguredHtml() {
+        syncSitesFromInputs();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+        const cloneDoc = document.documentElement.cloneNode(true);
+        const cfgTag = cloneDoc.querySelector('#appConfigData');
+        if (cfgTag) cfgTag.textContent = '\n' + JSON.stringify(config, null, 2) + '\n  ';
+        const blob = new Blob(['<!DOCTYPE html>\n' + cloneDoc.outerHTML], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '통합_생산_데이터_취합기_설정반영.html';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('현재 설정이 코드에 반영된 HTML을 다운로드했습니다.', 'success');
+      }
+
+      function renderRebarRulesTable() {
+        const list = config.rules.rebarRules || [];
+        document.getElementById('rebarRulesTableBody').innerHTML = list.map((r, idx) => `
+          <tr>
+            <td class="p-1.5 border"><input data-ridx="${idx}" data-rfield="prefix" value="${esc(r.prefix)}" placeholder="예: 13" class="w-full px-2 py-1 font-mono border border-slate-300 rounded text-center" /></td>
+            <td class="p-1.5 border"><input data-ridx="${idx}" data-rfield="label" value="${esc(r.label)}" placeholder="예: UHD25 / HD10" class="w-full px-2 py-1 border border-slate-300 rounded" /></td>
+            <td class="p-1.5 border text-center"><button data-rdel="${idx}" type="button" class="text-rose-600 font-bold px-2 py-0.5">✕</button></td>
+          </tr>
+        `).join('') || '<tr><td colspan="3" class="p-3 text-center text-slate-400">등록된 규칙이 없습니다.</td></tr>';
+      }
+
+      function renderSheetDropdowns() {
+        document.getElementById('siteSheetDropdownsContainer').innerHTML = config.sites.map((s) => {
+          const fileId = siteState.selections[s.id] || '';
+          const sheetNames = siteState.sheetNamesByFileId[fileId] || [];
+          const options = sheetNames.length
+            ? sheetNames.map((name) => `<option value="${esc(name)}" ${name === s.sheet ? 'selected' : ''}>${esc(name)}</option>`).join('')
+            : `<option value="${esc(s.sheet)}">${s.sheet ? esc(s.sheet) + ' (파일 업로드 전)' : '-- 파일 업로드 후 선택 --'}</option>`;
+          return `
+            <div class="flex items-center justify-between gap-2">
+              <label for="sheet-dropdown-${esc(s.id)}" class="text-xs font-bold text-slate-700 w-20 shrink-0">${esc(s.name)}</label>
+              <select id="sheet-dropdown-${esc(s.id)}" data-site-id="${esc(s.id)}" class="flex-1 px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg">
+                ${options}
+              </select>
+            </div>
+          `;
+        }).join('');
+
+        config.sites.forEach((s) => {
+          document.getElementById(`sheet-dropdown-${s.id}`)?.addEventListener('change', (e) => {
+            s.sheet = e.target.value;
+            lastSheetEdit = { siteId: s.id, value: s.sheet, at: Date.now() };
+            const idx = config.sites.findIndex((x) => x.id === s.id);
+            const tableInput = document.querySelector(`#siteManagerTableBody input[data-idx="${idx}"][data-field="sheet"]`);
+            if (tableInput) tableInput.value = s.sheet;
+          });
+        });
+      }
+
+      function renderSiteDynamicUI() {
+        const names = config.sites.map((s) => s.name).join('·');
+        document.getElementById('headerSubtitle').textContent = `${names || '현장 없음'} 일일 취합 및 생산일보(MMDD) 자동 전개`;
+        document.getElementById('dropzoneTitle').textContent = `${config.sites.length}개 현장 엑셀 파일(.xlsx, .xls)을 클릭하여 선택하거나 여기로 드래그하세요`;
+        document.getElementById('dropzoneDesc').textContent = config.sites.length
+          ? `파일명에 ${config.sites.map((s) => `'${s.keywords || s.name}'`).join(', ')}이(가) 포함되면 자동 연결됩니다.`
+          : '프로젝트 목록관리에서 현장을 먼저 추가하세요.';
+
+        document.getElementById('siteManagerTableBody').innerHTML = config.sites.map((s, idx) => {
+          const isOddEven = s.sortMode === 'odd_even';
+          return `
+          <tr>
+            <td class="p-1.5 text-center whitespace-nowrap">
+              <button data-act="up" data-idx="${idx}" type="button" class="px-1.5 py-0.5 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300" ${idx === 0 ? 'disabled' : ''}>▲</button>
+              <button data-act="down" data-idx="${idx}" type="button" class="px-1.5 py-0.5 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300" ${idx === config.sites.length - 1 ? 'disabled' : ''}>▼</button>
+            </td>
+            <td class="p-1.5"><input data-idx="${idx}" data-field="name" value="${esc(s.name)}" class="w-20 px-2 py-1 border border-slate-300 rounded font-semibold" /></td>
+            <td class="p-1.5"><input data-idx="${idx}" data-field="keywords" value="${esc(s.keywords)}" class="w-28 px-2 py-1 border border-slate-300 rounded" /></td>
+            <td class="p-1.5"><input data-idx="${idx}" data-field="sheet" value="${esc(s.sheet)}" class="w-32 px-2 py-1 border border-slate-300 rounded" /></td>
+            <td class="p-1.5 text-center"><input data-idx="${idx}" data-field="ruleSleeve" type="checkbox" ${s.ruleSleeve ? 'checked' : ''} class="w-4 h-4" /></td>
+            <td class="p-1.5 text-center"><input data-idx="${idx}" data-field="ruleRebar" type="checkbox" ${s.ruleRebar ? 'checked' : ''} class="w-4 h-4" /></td>
+            <td class="p-1.5 text-center"><input data-idx="${idx}" data-field="ruleElectric" type="checkbox" ${s.ruleElectric ? 'checked' : ''} class="w-4 h-4" /></td>
+            <td class="p-1.5">
+              <select data-idx="${idx}" data-field="sortMode" class="px-2 py-1 border border-slate-300 rounded bg-white">
+                <option value="asc" ${!isOddEven ? 'selected' : ''}>단순 오름차순</option>
+                <option value="odd_even" ${isOddEven ? 'selected' : ''}>홀수→짝수→지정</option>
+              </select>
+            </td>
+            <td class="p-1.5 text-center whitespace-nowrap">
+              ${isOddEven
+                ? `<input data-idx="${idx}" data-field="oddEvenPrefix" value="${esc(s.oddEvenPrefix || '')}" placeholder="52" class="w-10 px-1 py-1 border border-slate-300 rounded font-mono text-center" />
+                   <span class="text-slate-400">/</span>
+                   <input data-idx="${idx}" data-field="ascPrefix" value="${esc(s.ascPrefix || '')}" placeholder="53" class="w-10 px-1 py-1 border border-slate-300 rounded font-mono text-center" />`
+                : `<span class="text-slate-400 font-bold">-</span>`
+              }
+            </td>
+            <td class="p-1.5 text-center"><input data-idx="${idx}" data-field="includeInPrint" type="checkbox" ${s.includeInPrint !== false ? 'checked' : ''} class="w-4 h-4" /></td>
+            <td class="p-1.5 text-center"><button data-act="del" data-idx="${idx}" type="button" class="text-rose-600 hover:text-rose-800 font-bold px-2 py-1">✕</button></td>
+          </tr>
+        `;
+        }).join('');
+
+        renderSheetDropdowns();
+        renderRebarRulesTable();
+
+        document.getElementById('siteCardsContainer').innerHTML = config.sites.map((s, idx) => {
+          const mode = siteState.modes[s.id] || 'excel';
+          const selectedId = siteState.selections[s.id] || '';
+          const selectedFile = siteState.files.find((f) => f.id === selectedId);
+          return `
+            <div class="bg-slate-50/70 border border-slate-200 rounded-xl p-4">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-sm font-bold text-slate-800">${idx + 1}. ${esc(s.name)}</span>
+                <div class="flex items-center gap-3 text-xs">
+                  <label class="cursor-pointer flex items-center gap-1"><input type="radio" name="src-${esc(s.id)}" value="excel" ${mode === 'excel' ? 'checked' : ''} /> 엑셀</label>
+                  <label class="cursor-pointer flex items-center gap-1"><input type="radio" name="src-${esc(s.id)}" value="text" ${mode === 'text' ? 'checked' : ''} /> 텍스트</label>
+                </div>
+              </div>
+              <div id="info-${esc(s.id)}" class="text-xs text-slate-500 mb-2 truncate">${selectedFile ? `연결됨: ${esc(selectedFile.name)}` : '선택된 파일 없음'}</div>
+              <div id="wrap-excel-${esc(s.id)}" class="${mode === 'excel' ? '' : 'hidden'}">
+                <select id="select-${esc(s.id)}" class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg">
+                  <option value="">-- 파일 선택 --</option>
+                  ${siteState.files.map((x) => `<option value="${esc(x.id)}" ${x.id === selectedId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
+                </select>
+              </div>
+              <div id="wrap-text-${esc(s.id)}" class="${mode === 'text' ? '' : 'hidden'}">
+                <textarea id="text-${esc(s.id)}" rows="4" class="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg">${esc(siteState.texts[s.id] || '')}</textarea>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        config.sites.forEach((s) => {
+          document.querySelectorAll(`input[name="src-${s.id}"]`).forEach((r) => r.addEventListener('change', () => {
+            const mode = document.querySelector(`input[name="src-${s.id}"]:checked`).value;
+            siteState.modes[s.id] = mode;
+            document.getElementById(`wrap-excel-${s.id}`).classList.toggle('hidden', mode !== 'excel');
+            document.getElementById(`wrap-text-${s.id}`).classList.toggle('hidden', mode !== 'text');
+          }));
+          document.getElementById(`select-${s.id}`)?.addEventListener('change', (e) => {
+            siteState.selections[s.id] = e.target.value;
+            const found = siteState.files.find((f) => f.id === e.target.value);
+            document.getElementById(`info-${s.id}`).textContent = found ? `연결됨: ${found.name}` : '선택된 파일 없음';
+            renderSheetDropdowns();
+          });
+          document.getElementById(`text-${s.id}`)?.addEventListener('input', (e) => { siteState.texts[s.id] = e.target.value; });
+        });
+
+        document.getElementById('siteKpiContainer').innerHTML =
+          config.sites.map((s) => `<div class="bg-slate-50 border border-slate-200 rounded-lg p-3"><div class="text-xs text-slate-500">${esc(s.name)}</div><div class="text-lg font-bold"><span id="kpiSite-${esc(s.id)}">0</span>건</div></div>`).join('') +
+          `<div class="bg-blue-50 border border-blue-200 rounded-lg p-3"><div class="text-xs text-blue-700">전체 합계</div><div class="text-lg font-bold text-blue-700"><span id="kpiSiteTotal">0</span>건</div></div>`;
+
+        const excludedNames = config.sites.filter((s) => s.includeInPrint === false).map((s) => s.name);
+        document.getElementById('printStatus').textContent = `${excludedNames.length ? excludedNames.join(', ') + ' 제외 · ' : ''}부재명 형식 필터 · 끝 2자리 00 변환 · 중복 유지`;
+      }
+
+      // 프로젝트 목록관리 이벤트
+      document.getElementById('btnAddSite').addEventListener('click', () => {
+        config.sites.push({ id: 'site_' + Date.now(), name: '새 현장', keywords: '새 현장', sheet: '삼성 수정', ruleSleeve: true, ruleRebar: false, ruleElectric: false, sortMode: 'asc', oddEvenPrefix: '', ascPrefix: '', includeInPrint: true });
+        renderSiteDynamicUI();
+      });
+      document.getElementById('siteManagerTableBody').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-act]');
+        if (!btn) return;
+        const idx = Number(btn.dataset.idx);
+        const act = btn.dataset.act;
+        if (act === 'del') {
+          if (config.sites.length <= 1) return showToast('최소 1개 현장은 남겨두어야 합니다.', 'warning');
+          config.sites.splice(idx, 1);
+          renderSiteDynamicUI();
+        } else if (act === 'up' && idx > 0) {
+          [config.sites[idx - 1], config.sites[idx]] = [config.sites[idx], config.sites[idx - 1]];
+          renderSiteDynamicUI();
+        } else if (act === 'down' && idx < config.sites.length - 1) {
+          [config.sites[idx + 1], config.sites[idx]] = [config.sites[idx], config.sites[idx + 1]];
+          renderSiteDynamicUI();
+        }
+      });
+      const updateSiteField = (e) => {
+        const idx = Number(e.target.dataset.idx);
+        const field = e.target.dataset.field;
+        if (!Number.isInteger(idx) || !field || !config.sites[idx]) return;
+        config.sites[idx][field] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+
+        if (field === 'name') {
+          const site = config.sites[idx];
+          const label = document.querySelector(`label[for="sheet-dropdown-${site.id}"]`);
+          if (label) label.textContent = site.name;
+          const kpiTitle = document.querySelector(`#kpiSite-${site.id}`)?.closest('.bg-slate-50')?.querySelector('.text-xs');
+          if (kpiTitle) kpiTitle.textContent = site.name;
+          const cardTitle = document.getElementById(`select-${site.id}`)?.closest('.bg-slate-50\\/70')?.querySelector('.text-sm.font-bold');
+          if (cardTitle) cardTitle.textContent = `${idx + 1}. ${site.name}`;
+          const names = config.sites.map((s) => s.name).join('·');
+          document.getElementById('headerSubtitle').textContent = `${names || '현장 없음'} 일일 취합 및 생산일보(MMDD) 자동 전개`;
+          recomputeSite();
+          return;
+        }
+
+        if (field === 'sortMode' || e.target.type === 'checkbox') renderSiteDynamicUI();
+        recomputeSite();
+      };
+
+      document.getElementById('siteManagerTableBody').addEventListener('input', updateSiteField);
+      document.getElementById('siteManagerTableBody').addEventListener('change', updateSiteField);
+
+      document.getElementById('btnAddRebarRule').addEventListener('click', () => {
+        config.rules.rebarRules.push({ prefix: '', label: '' });
+        renderRebarRulesTable();
+      });
+      document.getElementById('rebarRulesTableBody').addEventListener('input', (e) => {
+        const idx = Number(e.target.dataset.ridx);
+        const field = e.target.dataset.rfield;
+        if (!Number.isInteger(idx) || !field || !config.rules.rebarRules[idx]) return;
+        config.rules.rebarRules[idx][field] = e.target.value;
+        recomputeSite();
+      });
+      document.getElementById('rebarRulesTableBody').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-rdel]');
+        if (!btn) return;
+        config.rules.rebarRules.splice(Number(btn.dataset.rdel), 1);
+        renderRebarRulesTable();
+        recomputeSite();
+      });
+
+      document.getElementById('btnSaveConfigLocal').addEventListener('click', saveConfigLocal);
+      document.getElementById('btnExportConfiguredHtml').addEventListener('click', exportConfiguredHtml);
+
+      renderSiteDynamicUI();
+
+      // 단일 팝업 달력 (연속 2클릭 자동 닫힘 / 단일 클릭 시 '확인'으로 닫힘)
+      const rangeState = { start: '', end: '', viewYear: 2026, viewMonth: 11 };
+      const pad2 = (n) => String(n).padStart(2, '0');
+      const toIso = (y, m, d) => `${y}-${pad2(m)}-${pad2(d)}`;
+      const parseIso = (iso) => {
+        if (!iso) return null;
+        const [y, m, d] = iso.split('-').map(Number);
+        return new Date(y, m - 1, d, 12, 0, 0);
+      };
+      const updateRangeLabel = () => {
+        const el = document.getElementById('siteRangeLabel');
+        if (rangeState.start && rangeState.end) {
+          el.textContent = rangeState.start === rangeState.end ? `${rangeState.start} (1일)` : `${rangeState.start} ~ ${rangeState.end}`;
+        } else if (rangeState.start) {
+          el.textContent = `${rangeState.start} ~ (종료일 선택 또는 확인)`;
+        } else {
+          el.textContent = '날짜 범위를 선택하세요';
+        }
+      };
+      const renderCalendar = () => {
+        const { viewYear, viewMonth, start, end } = rangeState;
+        document.getElementById('calMonthTitle').textContent = `${viewYear}년 ${viewMonth + 1}월`;
+        const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+        const lastDate = new Date(viewYear, viewMonth + 1, 0).getDate();
+        const cells = [];
+        for (let i = 0; i < firstDay; i++) cells.push('<div></div>');
+        for (let d = 1; d <= lastDate; d++) {
+          const iso = toIso(viewYear, viewMonth + 1, d);
+          const isStart = start === iso;
+          const isEnd = end === iso;
+          const inRange = start && end && iso >= start && iso <= end;
+          const cls = (isStart || isEnd)
+            ? 'bg-blue-600 text-white font-bold'
+            : inRange
+              ? 'bg-blue-100 text-blue-900 font-semibold'
+              : 'hover:bg-slate-100 text-slate-700';
+          cells.push(`<button type="button" data-iso="${iso}" class="py-1.5 rounded-lg ${cls}">${d}</button>`);
+        }
+        document.getElementById('calDaysGrid').innerHTML = cells.join('');
+        document.getElementById('calSelectionHint').textContent = !start
+          ? '시작일을 누르세요.'
+          : !end
+            ? '종료일 클릭 시 즉시 닫힘 · 하루만은 확인'
+            : `${start} ~ ${end}`;
+      };
+      const closeCalendar = () => document.getElementById('rangeCalendarPopover').classList.add('hidden');
+
+      document.getElementById('btnOpenRangeCalendar').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const pop = document.getElementById('rangeCalendarPopover');
+        const base = parseIso(rangeState.start) || new Date();
+        rangeState.viewYear = base.getFullYear();
+        rangeState.viewMonth = base.getMonth();
+        renderCalendar();
+        pop.classList.toggle('hidden');
+      });
+      document.getElementById('btnCalPrevMonth').addEventListener('click', (e) => {
+        e.stopPropagation();
+        rangeState.viewMonth--;
+        if (rangeState.viewMonth < 0) { rangeState.viewMonth = 11; rangeState.viewYear--; }
+        renderCalendar();
+      });
+      document.getElementById('btnCalNextMonth').addEventListener('click', (e) => {
+        e.stopPropagation();
+        rangeState.viewMonth++;
+        if (rangeState.viewMonth > 11) { rangeState.viewMonth = 0; rangeState.viewYear++; }
+        renderCalendar();
+      });
+      document.getElementById('calDaysGrid').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const btn = e.target.closest('button[data-iso]');
+        if (!btn) return;
+        const iso = btn.dataset.iso;
+        if (!rangeState.start || (rangeState.start && rangeState.end)) {
+          rangeState.start = iso;
+          rangeState.end = '';
+          updateRangeLabel();
+          renderCalendar();
+        } else {
+          if (iso < rangeState.start) {
+            rangeState.end = rangeState.start;
+            rangeState.start = iso;
+          } else {
+            rangeState.end = iso;
+          }
+          updateRangeLabel();
+          renderCalendar();
+          closeCalendar();
+        }
+      });
+      document.getElementById('btnCalConfirmSingle').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!rangeState.start) return showToast('날짜를 먼저 선택하세요.', 'warning');
+        if (!rangeState.end) rangeState.end = rangeState.start;
+        updateRangeLabel();
+        closeCalendar();
+      });
+      document.getElementById('btnCalClear').addEventListener('click', (e) => {
+        e.stopPropagation();
+        rangeState.start = '';
+        rangeState.end = '';
+        updateRangeLabel();
+        renderCalendar();
+      });
+      document.addEventListener('click', (e) => {
+        const pop = document.getElementById('rangeCalendarPopover');
+        if (!pop.classList.contains('hidden') && !pop.contains(e.target) && e.target.id !== 'btnOpenRangeCalendar') {
+          closeCalendar();
+        }
+      });
+      updateRangeLabel();
+
+      function getDateRange(startValue, endValue) {
+        if (!startValue || !endValue) throw new Error('달력에서 시작 날짜와 종료 날짜를 선택하세요.');
+        const start = new Date(`${startValue}T12:00:00`);
+        const end = new Date(`${endValue}T12:00:00`);
+        if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw new Error('날짜 형식이 올바르지 않습니다.');
+        if (start > end) throw new Error('시작 날짜가 종료 날짜보다 늦습니다.');
+        const days = [];
+        const cursor = new Date(start);
+        while (cursor <= end) {
+          days.push({ year: cursor.getFullYear(), month: cursor.getMonth() + 1, day: cursor.getDate() });
+          cursor.setDate(cursor.getDate() + 1);
+          if (days.length > 366) throw new Error('한 번에 최대 366일까지 추출할 수 있습니다.');
+        }
+        return days;
+      }
+
+      async function handleSiteFiles(list) {
+        for (const f of Array.from(list)) {
+          const entry = { id: `${f.name}_${f.size}_${f.lastModified}`, file: f, name: f.name };
+          const i = siteState.files.findIndex((x) => x.name === f.name);
+          if (i >= 0) siteState.files[i] = entry; else siteState.files.push(entry);
+          try {
+            const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', bookSheets: true });
+            siteState.sheetNamesByFileId[entry.id] = wb.SheetNames || [];
+          } catch {
+            siteState.sheetNamesByFileId[entry.id] = [];
+          }
+        }
+        config.sites.forEach((site) => {
+          const kws = parseCsv(site.keywords || site.name);
+          const found = siteState.files.find((x) => kws.some((k) => x.name.includes(k)));
+          if (found) {
+            siteState.selections[site.id] = found.id;
+            const sheets = siteState.sheetNamesByFileId[found.id] || [];
+            if (sheets.length && !sheets.includes(site.sheet)) {
+              const matched = sheets.find((sh) => kws.some((k) => sh.includes(k)));
+              if (matched) site.sheet = matched;
+            }
+          }
+        });
+        renderSiteDynamicUI();
+        document.getElementById('siteLoadedFilesList').innerHTML = siteState.files.map((x) => `<span class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-2.5 py-1 text-xs font-semibold">${esc(x.name)}</span>`).join('');
+        showToast(`${list.length}개 파일 추가됨`, 'success');
+      }
+      bindDrop(document.getElementById('siteDropzone'), document.getElementById('siteMultiFiles'), handleSiteFiles);
+
+      const MD_RE = /(^|[^\d-])(\d{1,2})[\/\-](\d{1,2})(?![\d-])/;
+      const validMD = (m, d) => m >= 1 && m <= 12 && d >= 1 && d <= 31;
+      const cellMonthDay = (cell) => {
+        if (!cell) return null;
+        if (cell.t === 'd' && cell.v instanceof Date) return { month: cell.v.getMonth() + 1, day: cell.v.getDate() };
+        if (cell.t === 'n' && cell.v > 20000 && cell.v < 60000) { const p = XLSX.SSF.parse_date_code(cell.v); return p ? { month: p.m, day: p.d } : null; }
+        const txt = String(cell.w ?? cell.v ?? '').trim();
+        const ymd = txt.match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/);
+        if (ymd) return validMD(+ymd[2], +ymd[3]) ? { month: +ymd[2], day: +ymd[3] } : null;
+        const md = txt.match(MD_RE);
+        return md && validMD(+md[2], +md[3]) ? { month: +md[2], day: +md[3] } : null;
+      };
+      const matchDate = (cell, target) => {
+        const md = cellMonthDay(cell);
+        return !!md && md.month === target.month && md.day === target.day;
+      };
+
+      async function extractSite(site, target) {
+        if ((siteState.modes[site.id] || 'excel') === 'text') {
+          return (siteState.texts[site.id] || '').split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
+        }
+        const f = siteState.files.find((x) => x.id === siteState.selections[site.id]);
+        if (!f) return [];
+        const sheetName = (document.getElementById(`sheet-dropdown-${site.id}`)?.value || site.sheet || '').trim();
+        const wb = XLSX.read(await f.file.arrayBuffer(), { type: 'array', cellDates: true, cellStyles: true });
+        const ws = wb.Sheets[sheetName];
+        if (!ws) throw new Error(`[${f.name}] '${sheetName}' 시트 없음`);
+        const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+        const re = /^[0-9-]+([A-Za-z]+)?$/;
+        const out = [];
+        const headerRowByCol = new Map();
+        for (let r = range.s.r; r <= Math.min(range.s.r + 19, range.e.r); r++) {
+          for (let c = range.s.c; c <= range.e.c; c++) {
+            if (!headerRowByCol.has(c) && matchDate(ws[XLSX.utils.encode_cell({ r, c })], target)) headerRowByCol.set(c, r);
+          }
+        }
+        const onlyLightBlue = config.rules.onlyLightBlue !== false;
+        const colorTol = Math.max(10, Math.min(150, Number(config.rules.lightBlueTol) || 55));
+        const THEME_RGB = { 0:[255,255,255], 1:[0,0,0], 2:[231,230,230], 3:[68,84,106], 4:[91,155,213], 5:[237,125,49], 6:[165,165,165], 7:[255,192,0], 8:[68,114,196], 9:[112,173,71] };
+        const applyTint = (rgb, tint) => (!tint || typeof tint !== 'number') ? rgb : rgb.map((ch) => Math.round(tint < 0 ? ch * (1 + tint) : ch + (255 - ch) * tint));
+        const cellToRgb = (cell) => {
+          const fg = cell?.s?.fgColor || cell?.s?.fill?.fgColor;
+          if (!fg) return null;
+          if (fg.rgb) {
+            const hex = String(fg.rgb).replace(/^#/, '').slice(-6);
+            if (/^[0-9a-fA-F]{6}$/.test(hex)) return [parseInt(hex.slice(0,2),16), parseInt(hex.slice(2,4),16), parseInt(hex.slice(4,6),16)];
+          }
+          if (typeof fg.theme === 'number' && THEME_RGB[fg.theme]) return applyTint(THEME_RGB[fg.theme], fg.tint || 0);
+          return null;
+        };
+        const isLightBlueCell = (cell) => {
+          const rgb = cellToRgb(cell);
+          if (!rgb) return false;
+          const [rCh, gCh, bCh] = rgb;
+          return ((bCh - rCh >= 25) && (bCh >= 165) && (gCh >= 110)) || Math.hypot(rCh, gCh - 176, bCh - 240) <= colorTol || Math.hypot(rCh - 180, gCh - 225, bCh - 250) <= colorTol;
+        };
+        for (const [c, r] of headerRowByCol) {
+          for (let rr = r + 1; rr <= range.e.r; rr++) {
+            const cell = ws[XLSX.utils.encode_cell({ r: rr, c })];
+            if (cell?.v == null || cellMonthDay(cell)) continue;
+            if (onlyLightBlue && !isLightBlueCell(cell)) continue;
+            const code = String(cell.v).trim();
+            if (code.includes('-') && re.test(code)) out.push(code);
+          }
+        }
+        return out;
+      }
+
+      const sortSiteCodes = (site, codes) => {
+        const cmp = (a, b) => a.localeCompare(b, 'en', { numeric: true });
+        if (site.sortMode !== 'odd_even' || !site.oddEvenPrefix) return [...codes].sort(cmp);
+        const odd = [], even = [], ascGroup = [], other = [];
+        const oddEvenRe = new RegExp(`^${site.oddEvenPrefix}-(\\d)`);
+        const ascRe = site.ascPrefix ? new RegExp(`^${site.ascPrefix}-`) : null;
+        codes.forEach((c) => {
+          const m = c.match(oddEvenRe);
+          if (m) (Number(m[1]) % 2 ? odd : even).push(c);
+          else if (ascRe && ascRe.test(c)) ascGroup.push(c);
+          else other.push(c);
+        });
+        return [...odd.sort(cmp), ...even.sort(cmp), ...ascGroup.sort(cmp), ...other.sort(cmp)];
+      };
+
+      const formatSiteCodes = (site, codes, sleevePrefixes, rebarRules, elecEnabled) => {
+        const sorted = sortSiteCodes(site, codes);
+        const sortedRebar = [...(rebarRules || [])]
+          .filter((r) => String(r.prefix || '').trim())
+          .sort((a, b) => b.prefix.trim().length - a.prefix.trim().length);
+
+        return sorted.map((c) => {
+          const tags = [];
+          if (site.ruleSleeve && sleevePrefixes.some((p) => c.startsWith(p))) tags.push('슬리브O');
+          if (site.ruleRebar) {
+            const hit = sortedRebar.find((r) => c.startsWith(r.prefix.trim()));
+            if (hit && hit.label) tags.push(hit.label.trim());
+          }
+          if (site.ruleElectric && elecEnabled) {
+            const m = c.match(/-(\d{4})[A-Za-z]*$/);
+            if (m && m[1][3] !== '0') tags.push('전기');
+          }
+          return tags.length ? `${c} ${tags.join(' ')}` : c;
+        });
+      };
+
+      function recomputeSite() {
+        if (!siteState.rawCache?.days?.length) return;
+        const sleeve = parseCsv(config.rules.sleevePrefixes);
+        const rebarRules = config.rules.rebarRules || [];
+        const elec = config.rules.djElec !== false;
+        const totals = Object.fromEntries(config.sites.map((s) => [s.id, 0]));
+        const lines = [];
+
+        siteState.rawCache.days.forEach(({ target, bySite }, index) => {
+          if (index) lines.push('');
+          lines.push(`날짜 ${target.month}/${target.day}`, '');
+          config.sites.forEach((site) => {
+            const arr = bySite[site.id] || [];
+            totals[site.id] = (totals[site.id] || 0) + arr.length;
+            lines.push(`${site.name} / ${arr.length}건`, ...formatSiteCodes(site, arr, sleeve, rebarRules, elec), '');
+          });
+        });
+
+        document.getElementById('siteResultOutput').value = lines.join('\n').trim();
+        document.getElementById('printRawInput').value = document.getElementById('siteResultOutput').value;
+        let grandTotal = 0;
+        config.sites.forEach((s) => {
+          const val = totals[s.id] || 0;
+          grandTotal += val;
+          const el = document.getElementById(`kpiSite-${s.id}`);
+          if (el) el.textContent = val;
+        });
+        document.getElementById('kpiSiteTotal').textContent = grandTotal;
+      }
+
+      document.getElementById('btnSiteRun').addEventListener('click', async () => {
+        try {
+          const targets = getDateRange(rangeState.start, rangeState.end);
+          const days = [];
+          for (const target of targets) {
+            const entries = await Promise.all(config.sites.map(async (s) => [s.id, await extractSite(s, target)]));
+            days.push({ target, bySite: Object.fromEntries(entries) });
+          }
+          siteState.rawCache = { days };
+          recomputeSite();
+          showToast(`${targets.length}일치 기간 추출 완료`, 'success');
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+
+      document.getElementById('btnSiteCopy').addEventListener('click', () => {
+        const v = document.getElementById('siteResultOutput').value;
+        if (!v) return;
+        navigator.clipboard?.writeText(v);
+        showToast('복사되었습니다.', 'success');
+      });
+
+      document.getElementById('btnSiteResetAll').addEventListener('click', () => {
+        siteState.files = []; siteState.sheetNamesByFileId = {}; siteState.rawCache = null; siteState.selections = {}; siteState.texts = {};
+        document.getElementById('siteLoadedFilesList').innerHTML = '';
+        document.getElementById('siteResultOutput').value = '';
+        renderSiteDynamicUI();
+      });
+
+      document.getElementById('btnSiteResetRules').addEventListener('click', () => {
+        if (!confirm('저장된 설정을 지우고 초기 기본값으로 되돌릴까요?')) return;
+        localStorage.removeItem(STORAGE_KEY);
+        config = clone(embeddedDefault);
+        renderSiteDynamicUI();
+        recomputeSite();
+        showToast('초기 기본값으로 복원되었습니다.', 'info');
+      });
+
+      // 탭 3: 도면 출력용 재가공
+      const printCodePattern = /^(\d{2}-\d{3}-\d{4})$/;
+      const printDatePattern = /^날짜\s*(\d{1,2})\/(\d{1,2})\s*$/;
+      const printRegionPattern = /^(.+?)\s*\/\s*\d+건.*$/;
+
+      function processPrintData() {
+        const printSites = config.sites.filter((s) => s.includeInPrint !== false);
+        const printSiteNames = printSites.map((s) => s.name);
+        const raw = document.getElementById('printRawInput').value;
+        const lines = raw.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+        const dates = [];
+        let currentDate = null, currentRegion = null;
+
+        for (const line of lines) {
+          const dm = line.match(printDatePattern);
+          if (dm) {
+            currentDate = { month: Number(dm[1]), day: Number(dm[2]), regions: Object.fromEntries(printSiteNames.map((n) => [n, []])) };
+            dates.push(currentDate);
+            currentRegion = null;
+            continue;
+          }
+          const rm = line.match(printRegionPattern);
+          if (rm) { currentRegion = rm[1].trim(); continue; }
+          if (!currentDate || !currentRegion || !currentDate.regions[currentRegion]) continue;
+          const cm = line.match(/(\d{2}-\d{3}-\d{4})/);
+          if (!cm || !printCodePattern.test(cm[1])) continue;
+          currentDate.regions[currentRegion].push(cm[1].replace(/\d{2}$/, '00'));
+        }
+
+        if (!dates.length) return showToast('날짜 헤더(예: 날짜 12/17)를 찾지 못했습니다.', 'warning');
+        const validDates = dates.filter((d) => printSiteNames.some((n) => d.regions[n].length));
+        if (!validDates.length) return showToast('재가공할 부재명이 없습니다.', 'warning');
+
+        validDates.sort((a, b) => (a.month * 100 + a.day) - (b.month * 100 + b.day));
+        const first = validDates[0], last = validDates[validDates.length - 1];
+        const linesOut = [`날짜 ${first.month}/${first.day}~${last.month}/${last.day}`, ''];
+        let total = 0;
+
+        for (const site of printSites) {
+          const codes = validDates.map((day) => sortSiteCodes(site, day.regions[site.name])).flat();
+          if (!codes.length) continue;
+          total += codes.length;
+          linesOut.push(`${site.name} / ${codes.length}건`, ...codes, '');
+        }
+        document.getElementById('printResultOutput').value = linesOut.join('\n').trim();
+        document.getElementById('printSummary').textContent = `${validDates.length}일 누적 · ${total}건`;
+        showToast(`${validDates.length}일, ${total}건 재가공 완료`, 'success');
+      }
+
+      document.getElementById('btnPrintLoadSite').addEventListener('click', () => {
+        const source = document.getElementById('siteResultOutput').value;
+        if (!source) return showToast('먼저 1번 탭에서 기간 데이터 추출을 실행하세요.', 'warning');
+        document.getElementById('printRawInput').value = source;
+        showToast('1번 탭의 기간 추출 결과를 불러왔습니다.', 'success');
+      });
+      document.getElementById('btnPrintProcess').addEventListener('click', processPrintData);
+      document.getElementById('btnPrintCopy').addEventListener('click', async () => {
+        const value = document.getElementById('printResultOutput').value;
+        if (!value) return showToast('먼저 재가공을 실행하세요.', 'warning');
+        try { await navigator.clipboard.writeText(value); showToast('결과가 복사되었습니다.', 'success'); }
+        catch { showToast('복사 권한이 없습니다.', 'warning'); }
+      });
+      document.getElementById('btnPrintClear').addEventListener('click', () => {
+        document.getElementById('printRawInput').value = '';
+        document.getElementById('printResultOutput').value = '';
+        document.getElementById('printSummary').textContent = '아직 처리된 데이터가 없습니다.';
+      });
+
+      // 탭 2: 생산일보 MMDD 취합
+      const rep = { files: [], sheets: new Map(), rules: [{ id: 1, prefix: '13', uhd: 'UHD25', hd: 'HD10' }, { id: 2, prefix: '12', uhd: 'UHD16', hd: 'HD13' }, { id: 3, prefix: '06', uhd: 'UHD16', hd: 'HD13' }], nextId: 4, rows: [] };
+      const renderRules = () => {
+        document.getElementById('mappingTableBody').innerHTML = rep.rules.map((r) => `<tr>
+          <td class="p-1"><input data-id="${r.id}" data-f="prefix" value="${esc(r.prefix)}" class="w-full px-2 py-1 font-mono border rounded" /></td>
+          <td class="p-1"><input data-id="${r.id}" data-f="uhd" value="${esc(r.uhd)}" class="w-full px-2 py-1 font-mono border rounded" /></td>
+          <td class="p-1"><input data-id="${r.id}" data-f="hd" value="${esc(r.hd)}" class="w-full px-2 py-1 font-mono border rounded" /></td>
+          <td class="p-1 text-center"><button data-del="${r.id}" type="button" class="text-rose-600 font-bold">✕</button></td>
+        </tr>`).join('');
+      };
+      renderRules();
+
+      const colIdx = (c) => { const clean = String(c || '').trim().toUpperCase().replace(/[^A-Z]/g, ''); let n = 0; for (let i = 0; i < clean.length; i++) n = n * 26 + (clean.charCodeAt(i) - 64); return n - 1; };
+      const inRange = (mmdd, s, e) => {
+        s = (s || '').trim(); e = (e || '').trim();
+        if (!/^\d{4}$/.test(s) && !/^\d{4}$/.test(e)) return true;
+        if (/^\d{4}$/.test(s) && !/^\d{4}$/.test(e)) return mmdd >= s;
+        if (!/^\d{4}$/.test(s) && /^\d{4}$/.test(e)) return mmdd <= e;
+        return s <= e ? (mmdd >= s && mmdd <= e) : (mmdd >= s || mmdd <= e);
+      };
+
+      function recalcReport() {
+        const s = document.getElementById('startDateInput').value.trim();
+        const e = document.getElementById('endDateInput').value.trim();
+        const keys = Array.from(rep.sheets.keys()).sort();
+        document.getElementById('sheetCountBadge').textContent = `${keys.length}개`;
+        document.getElementById('detectedSheetsContainer').innerHTML = keys.map((k) => `<span class="${inRange(k, s, e) ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-500'} px-2 py-0.5 rounded text-xs font-mono">${k}</span>`).join('');
+        const startRow = Math.max(0, (+document.getElementById('startRowInput').value || 32) - 1);
+        const iM = colIdx(document.getElementById('colMemberInput').value), iQ = colIdx(document.getElementById('colQtyInput').value);
+        const iW = colIdx(document.getElementById('colWidthInput').value), iH = colIdx(document.getElementById('colHeightInput').value), iL = colIdx(document.getElementById('colLengthInput').value);
+        const repeat = document.getElementById('repeatByQtyCheckbox').checked;
+        const useRemark = document.getElementById('enableRemarkRule').checked;
+        const rIdx = (+document.getElementById('remarkCharIndexInput').value || 11) - 1;
+        const rNorm = document.getElementById('remarkNormalCharInput').value.trim() || '0';
+        const rTrue = document.getElementById('remarkTrueTextInput').value.trim() || '전기';
+        const rFalse = document.getElementById('remarkFalseTextInput').value.trim() || '-';
+        const dUhd = document.getElementById('defaultUhdInput').value.trim() || '-';
+        const dHd = document.getElementById('defaultHdInput').value.trim() || '-';
+        const sortedRules = [...rep.rules].sort((a, b) => b.prefix.length - a.prefix.length);
+
+        const targetSheets = keys.filter((k) => inRange(k, s, e));
+        const out = [];
+        targetSheets.forEach((k) => {
+          const rows = rep.sheets.get(k);
+          for (let r = startRow; r < rows.length; r++) {
+            const row = rows[r]; if (!Array.isArray(row)) continue;
+            const member = String(row[iM] ?? '').trim(); if (!member) continue;
+            const qty = Number(String(row[iQ] ?? 0).replace(/,/g, '')); if (!(qty > 0)) continue;
+            const hit = sortedRules.find((x) => x.prefix && member.startsWith(x.prefix));
+            const remark = !useRemark ? '-' : (member.length > rIdx && member.charAt(rIdx) !== rNorm ? rTrue : rFalse);
+            const cnt = repeat ? Math.max(1, Math.floor(qty)) : 1;
+            for (let c = 0; c < cnt; c++) out.push({ date: k, member, uhd: hit?.uhd || dUhd, hd: hit?.hd || dHd, w: row[iW] ?? '', h: row[iH] ?? '', l: row[iL] ?? '', remark });
+          }
+        });
+        const ord = document.getElementById('sortOrderSelect').value;
+        out.sort((a, b) => ord === 'date_desc_member_asc' ? b.date.localeCompare(a.date) || a.member.localeCompare(b.member, 'ko') : ord === 'member_asc_date_asc' ? a.member.localeCompare(b.member, 'ko') || a.date.localeCompare(b.date) : ord === 'date_asc_sheet_order' ? a.date.localeCompare(b.date) : a.date.localeCompare(b.date) || a.member.localeCompare(b.member, 'ko'));
+        rep.rows = out;
+        document.getElementById('kpiSheets').textContent = targetSheets.length;
+        document.getElementById('kpiTotalRows').textContent = out.length;
+        document.getElementById('kpiElectricCount').textContent = out.filter((x) => x.remark === rTrue).length;
+        document.getElementById('kpiUniqueMembers').textContent = new Set(out.map((x) => x.member)).size;
+        document.getElementById('btnDownloadExcel').disabled = out.length === 0;
+        renderTable();
+      }
+
+      function renderTable() {
+        const kw = document.getElementById('searchFilterInput').value.trim().toLowerCase();
+        const rows = kw ? rep.rows.filter((r) => r.member.toLowerCase().includes(kw) || r.date.includes(kw)) : rep.rows;
+        document.getElementById('resultTableBody').innerHTML = rows.length ? rows.map((r, i) => `<tr><td class="p-2 border text-center">${i + 1}</td><td class="p-2 border text-center font-mono">${esc(r.date)}</td><td class="p-2 border">${esc(r.member)}</td><td class="p-2 border text-center font-mono">${esc(r.uhd)}</td><td class="p-2 border text-center font-mono">${esc(r.hd)}</td><td class="p-2 border text-right font-mono">${esc(r.w)}</td><td class="p-2 border text-right font-mono">${esc(r.h)}</td><td class="p-2 border text-right font-mono">${esc(r.l)}</td><td class="p-2 border text-center">${esc(r.remark)}</td></tr>`).join('')
+          : '<tr><td colspan="9" class="p-10 text-center text-slate-400">표시할 데이터가 없습니다.</td></tr>';
+      }
+
+      bindDrop(document.getElementById('dropZone'), document.getElementById('fileInput'), async (list) => {
+        let cnt = 0;
+        for (const f of Array.from(list)) {
+          const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+          const matched = [];
+          wb.SheetNames.forEach((raw) => { const n = raw.trim(); if (/^\d{4}$/.test(n)) { rep.sheets.set(n, XLSX.utils.sheet_to_json(wb.Sheets[raw], { header: 1, defval: '' })); matched.push(n); cnt++; } });
+          if (matched.length) rep.files.push({ name: f.name, count: matched.length });
+        }
+        document.getElementById('uploadedFilesArea').classList.toggle('hidden', !rep.files.length);
+        document.getElementById('btnClearFiles').classList.toggle('hidden', !rep.files.length);
+        document.getElementById('fileChipsContainer').innerHTML = rep.files.map((x) => `<span class="bg-white border rounded-lg px-2.5 py-1 text-xs">${esc(x.name)} (${x.count}시트)</span>`).join('');
+        const keys = Array.from(rep.sheets.keys()).sort();
+        if (keys.length) { document.getElementById('startDateInput').value = keys[0]; document.getElementById('endDateInput').value = keys[keys.length - 1]; }
+        recalcReport();
+        showToast(`${cnt}개 시트 로드됨`, 'success');
+      });
+
+      [['startDatePicker', 'startDateInput'], ['endDatePicker', 'endDateInput']].forEach(([p, i]) => {
+        document.getElementById(p).addEventListener('change', (e) => { if (!e.target.value) return; const [, m, d] = e.target.value.split('-'); document.getElementById(i).value = `${m}${d}`; recalcReport(); });
+      });
+      document.getElementById('btnSelectAllDates').addEventListener('click', () => { const keys = Array.from(rep.sheets.keys()).sort(); if (keys.length) { document.getElementById('startDateInput').value = keys[0]; document.getElementById('endDateInput').value = keys[keys.length - 1]; recalcReport(); } });
+      document.getElementById('btnClearFiles').addEventListener('click', () => { rep.files = []; rep.sheets.clear(); rep.rows = []; document.getElementById('uploadedFilesArea').classList.add('hidden'); document.getElementById('btnClearFiles').classList.add('hidden'); recalcReport(); });
+      document.getElementById('btnAddMappingRow').addEventListener('click', () => { rep.rules.push({ id: rep.nextId++, prefix: '', uhd: '', hd: '' }); renderRules(); });
+      document.getElementById('mappingTableBody').addEventListener('input', (e) => { const r = rep.rules.find((x) => x.id === +e.target.dataset.id); if (r) { r[e.target.dataset.f] = e.target.value; recalcReport(); } });
+      document.getElementById('mappingTableBody').addEventListener('click', (e) => { const b = e.target.closest('button[data-del]'); if (!b) return; rep.rules = rep.rules.filter((x) => x.id !== +b.dataset.del); renderRules(); recalcReport(); });
+      document.getElementById('searchFilterInput').addEventListener('input', renderTable);
+      ['startDateInput', 'endDateInput', 'startRowInput', 'colMemberInput', 'colQtyInput', 'colWidthInput', 'colHeightInput', 'colLengthInput', 'repeatByQtyCheckbox', 'enableRemarkRule', 'remarkCharIndexInput', 'remarkNormalCharInput', 'remarkTrueTextInput', 'remarkFalseTextInput', 'defaultUhdInput', 'defaultHdInput', 'sortOrderSelect'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', recalcReport);
+        document.getElementById(id).addEventListener('change', recalcReport);
+      });
+      document.getElementById('btnDownloadExcel').addEventListener('click', () => {
+        const aoa = [['날짜', '부재명', 'UHD', 'HD', '가로', '세로', '길이', '비고'], ...rep.rows.map((r) => [r.date, r.member, r.uhd, r.hd, r.w, r.h, r.l, r.remark])];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '취합결과');
+        XLSX.writeFile(wb, `취합결과_${document.getElementById('startDateInput').value || 'START'}_${document.getElementById('endDateInput').value || 'END'}.xlsx`);
+      });
+    });
+  </script>
+</body>
+</html>
